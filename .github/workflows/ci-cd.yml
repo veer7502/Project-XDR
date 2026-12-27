@@ -97,7 +97,7 @@ jobs:
         run: |
           # 1. Build the main application
           docker build -t ${{ secrets.DOCKERHUB_USERNAME }}/astra-xdr-app:${{ github.sha }} -t ${{ secrets.DOCKERHUB_USERNAME }}/astra-xdr-app:latest .
-          
+
           # 2. Build the dashboard application
           docker build -f Dockerfile.dashboard -t ${{ secrets.DOCKERHUB_USERNAME }}/astra-dashboard:${{ github.sha }} -t ${{ secrets.DOCKERHUB_USERNAME }}/astra-dashboard:latest .
 
@@ -163,23 +163,26 @@ jobs:
             report_json.json
 
   # -------------------------------------------------------------
-  # Job 5: Continuous Deployment to Kubernetes
+  # Job 5: Continuous Deployment to Kubernetes (optional)
   # -------------------------------------------------------------
   cd-deploy-k8s:
     name: Continuous Deployment to Kubernetes
     needs: dast-scan
     runs-on: ubuntu-latest
+    env:
+      EC2_HOST: ${{ secrets.EC2_HOST }}
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
-        
+
       - name: Download Trivy Artifact
         uses: actions/download-artifact@v4
         with:
           name: trivy-security-report
 
       - name: Copy Trivy Report to EC2
+        if: env.EC2_HOST != ''
         uses: appleboy/scp-action@master
         with:
           host: ${{ secrets.EC2_HOST }}
@@ -189,6 +192,7 @@ jobs:
           target: "/home/ubuntu/project-xdr/"
 
       - name: Execute SSH commands
+        if: env.EC2_HOST != ''
         uses: appleboy/ssh-action@v0.1.10
         with:
           host: ${{ secrets.EC2_HOST }}
@@ -202,13 +206,15 @@ jobs:
             kubectl apply -f deployment.yaml
             kubectl apply -f dashboard-deployment.yaml
             kubectl apply -f k8s/employee-app.yaml
-            docker pull ${{ secrets.DOCKERHUB_USERNAME }}/astra-xdr-app:latest || true
-            docker pull ${{ secrets.DOCKERHUB_USERNAME }}/astra-dashboard:latest || true
             kubectl rollout restart deployment/employee-app
             kubectl rollout restart deployment/astra-xdr-dashboard
             kubectl rollout status deployment/employee-app --timeout=30s || true
             kubectl rollout status deployment/astra-xdr-dashboard --timeout=30s || true
             echo "Deployment completed successfully."
+
+      - name: Deployment skipped notice
+        if: env.EC2_HOST == ''
+        run: echo "EC2_HOST secret not set. Deployment skipped (no cluster available)."
 
   # -------------------------------------------------------------
   # Job 6: AI Remediation Summary
@@ -216,7 +222,7 @@ jobs:
   ai-remediation:
     name: Generate AI Security Summary
     runs-on: ubuntu-latest
-    needs: [sonarqube, dast-scan, cd-deploy-k8s] 
+    needs: [sonarqube, dast-scan, cd-deploy-k8s]
 
     steps:
       - name: Checkout Code
@@ -228,7 +234,7 @@ jobs:
           python-version: '3.10'
 
       - name: Install Google Gen AI SDK
-        run: pip install -q -U google-genai requests 
+        run: pip install -q -U google-genai requests
 
       - name: Download Trivy Artifact
         uses: actions/download-artifact@v4
@@ -245,6 +251,6 @@ jobs:
 
       - name: Generate and Publish AI Summary
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }} 
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           python scripts/ai_remediation.py
