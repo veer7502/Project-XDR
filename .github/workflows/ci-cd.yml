@@ -217,40 +217,50 @@ jobs:
         run: echo "EC2_HOST secret not set. Deployment skipped (no cluster available)."
 
   # -------------------------------------------------------------
-  # Job 6: AI Remediation Summary
+  # Job 6: AI Remediation Summary (optional)
   # -------------------------------------------------------------
   ai-remediation:
     name: Generate AI Security Summary
     runs-on: ubuntu-latest
     needs: [sonarqube, dast-scan, cd-deploy-k8s]
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
 
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
 
       - name: Set up Python
+        if: env.GEMINI_API_KEY != ''
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
 
       - name: Install Google Gen AI SDK
+        if: env.GEMINI_API_KEY != ''
         run: pip install -q -U google-genai requests
 
       - name: Download Trivy Artifact
+        if: env.GEMINI_API_KEY != ''
         uses: actions/download-artifact@v4
         with:
           name: trivy-security-report
 
       - name: Download ZAP Artifact
+        if: env.GEMINI_API_KEY != ''
         uses: actions/download-artifact@v4
         with:
           name: zap-dast-security-report
 
       - name: Create Dummy Sonar Report
+        if: env.GEMINI_API_KEY != ''
         run: echo "{}" > sonar-report.json
 
       - name: Generate and Publish AI Summary
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        if: env.GEMINI_API_KEY != ''
         run: |
           python scripts/ai_remediation.py
+
+      - name: AI summary skipped notice
+        if: env.GEMINI_API_KEY == ''
+        run: echo "GEMINI_API_KEY not set. AI summary skipped."
