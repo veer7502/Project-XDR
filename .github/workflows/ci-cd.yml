@@ -66,8 +66,8 @@ jobs:
           SONAR_HOST_URL: "https://sonarcloud.io"
         with:
           args: >
-            -Dsonar.projectKey=mrrobot7781_project-xdr
-            -Dsonar.organization=mrrobot7781
+            -Dsonar.projectKey=veer7502_Project-xdr
+            -Dsonar.organization=veer7502
             -Dsonar.sources=.
             -Dsonar.exclusions=**/tests/**,**/scripts/**,**/.github/**
             -Dsonar.qualitygate.wait=true
